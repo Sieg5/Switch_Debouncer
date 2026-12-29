@@ -1,32 +1,30 @@
-# Switch_Debouncer
-Analog LTspice and Digital Verilog implementations of a switch debouncer
+# Switch Debouncer: Analog and Digital
 
-# Hardware Switch Debouncer: Analog & Digital Implementations
-When a mechanical switch or button is pressed or released, the physical contacts metal-on-metal do not close instantly. Instead, they bounce rapidly for a few milliseconds, creating false transitions. This project showcases two distinct engineering solutions to filter out this noise and create a clean, single-pulse signal: an **Analog RC Filter with a Schmitt Trigger** and a **Digital Synchronized Counter System**.
+When a mechanical switch is pressed or released, its contacts bounce for a few milliseconds and produce several false transitions. This project removes the bounce in two ways: an RC filter with a Schmitt trigger, simulated in LTspice, and a counter-based design in Verilog.
 
+## Analog version (LTspice)
 
-## Analog Implementation (LTspice)
-The analog solution relies on a hardware low-pass filter network followed by a hysteretic inverter to cleanly transition states.
+![Analog debouncer circuit](Analog_Debouncer/AD_Ckt.png)
 
-### Circuit Setup
-* Pull-Up & Filter Network: A 5V source utilizes a 10kΩ pull-up resistor (R1). A secondary 10kΩ resistor (R2) paired with a 1µF capacitor (C1) creates an RC low-pass filter with a time constant (τ = R × C) of roughly 10ms.
-* Schmitt Trigger: An inverting Schmitt Trigger (A1) handles the filtered voltage. It features explicit switching thresholds (Vt = 2.5V) and hysteresis (Vh = 1V) to completely suppress output chattering as the capacitor slowly charges and discharges[cite: 20].
-* Bounce Simulation: Mechanical bouncing is modeled accurately using a Piecewise Linear (PWL) voltage source driving a voltage-controlled switch model (BouncingButton) to replicate erratic connection intervals.
+- **Pull-up:** R1 (10 kΩ) pulls the switch node to 5 V when the switch is open.
+- **RC filter:** R2 (10 kΩ) and C1 (1 µF) smooth out the bounce. The time constant is 10 ms when the switch closes, and 20 ms when it opens because C1 then charges through both resistors.
+- **Schmitt trigger:** an inverting trigger with thresholds at 1.5 V and 3.5 V. The gap between them stops the output from chattering while the capacitor voltage changes slowly.
 
-### Simulation Result
-* Observation: The input node bounces wildly between 10ms and 13ms. The RC network smooths out these rapid spikes, and the Schmitt trigger ensures the output signal (Vout) performs one definitive, clean transition once the threshold criteria are satisfied.
+The switch bounces between 10 ms and 13 ms, and the output makes one clean transition.
 
+![Analog waveforms](Analog_Debouncer/AD_Waveform.png)
 
-## Digital Implementation (Verilog)
-The digital solution implements an algorithmic approach to debouncing inside an FPGA using synchronous logic.
+## Digital version (Verilog)
 
-### Design Features
-* Metastability Protection: A 2-stage shift-register synchronizer samples the asynchronous switch input to safeguard against metastability.
-* Stabilization Counter: A 17-bit counter keeps track of stable cycles. If the synchronized input matches the current state, the counter clears. If the input flips, the counter increments.
-* **Threshold Detection:** The output only updates when the switch remains constant across a full parameter timeout window (`max_count = 100000` cycles, translating to ~10ms at a 10MHz clock reference).
+- **Synchronizer:** two flip-flops bring the switch signal into the clock domain and reduce the risk of metastability.
+- **Counter:** counts how long the input has differed from the output. It resets if the input bounces back.
+- **Output:** changes only after the input has stayed the same for the full count. The default of 100,000 cycles is about 10 ms with a 10 MHz clock.
 
-### Simulation Testbench
-The testbench (`tb_debouncer.v`) overrides `max_count` down to 5 cycles for tracking optimization and applies explicit stimulus blocks that simulate mechanical contact bounces on both button-press and button-release sequences. The clock generation block establishes a clear 10 ns clock period.
+The testbench uses a count of 5 to keep the simulation short, and applies bounces on both press and release. The output changes once for each.
 
-### Simulation Results
-* Observation: Despite the raw `sw` input line experiencing severe intermediate toggles, the system ignores the transients. The `clean_sw` logic drives high strictly after the specified stable validation period is completed.
+![Digital simulation](DIgital_Debouncer/DD_simulation.png)
+
+## Run it
+
+- **Analog:** open `Analog_Debouncer/Analog_Debouncer.asc` in LTspice, click **Run** and plot `Vout`.
+- **Digital:** add both Verilog files to a Vivado project, set `debounce_tb` as the simulation top and run the simulation.
